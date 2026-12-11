@@ -1,0 +1,13 @@
+scratch/
+*.vsix
+.vscode/**
+node_modules/**
+src/**
+tsconfig.json
+**/*.map
+
+# secrets - never commit or package
+vsx_token
+*token*
+.env
+.env.*

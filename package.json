@@ -1,0 +1,667 @@
+{
+  "name": "storm-git",
+  "displayName": "Storm Git",
+  "description": "JetBrains/PhpStorm-style Git workflow for VS Code: changelists, commit panel, log graph, branches popup, shelf, annotate, push dialog and more.",
+  "version": "0.2.0",
+  "publisher": "local",
+  "license": "MIT",
+  "engines": {
+    "vscode": "^1.85.0"
+  },
+  "categories": [
+    "SCM Providers",
+    "Other"
+  ],
+  "activationEvents": [
+    "workspaceContains:.git",
+    "onStartupFinished"
+  ],
+  "main": "./out/extension.js",
+  "scripts": {
+    "compile": "npm run copy-codicons && tsc -p ./",
+    "watch": "tsc -watch -p ./",
+    "package": "npx @vscode/vsce package",
+    "copy-codicons": "cp node_modules/@vscode/codicons/dist/codicon.css node_modules/@vscode/codicons/dist/codicon.ttf media/"
+  },
+  "devDependencies": {
+    "@types/node": "^20.0.0",
+    "@types/vscode": "~1.85.0",
+    "@vscode/codicons": "^0.0.46-24",
+    "typescript": "^5.4.0"
+  },
+  "contributes": {
+    "configuration": {
+      "title": "Storm Git",
+      "properties": {
+        "stormGit.updateMethod": {
+          "type": "string",
+          "enum": [
+            "ask",
+            "merge",
+            "rebase"
+          ],
+          "default": "ask",
+          "description": "How 'Update Project' integrates incoming changes."
+        },
+        "stormGit.logPageSize": {
+          "type": "number",
+          "default": 500,
+          "description": "Number of commits loaded per page in the Git Log."
+        },
+        "stormGit.removeShelfAfterUnshelve": {
+          "type": "boolean",
+          "default": true,
+          "description": "Delete a shelved change list after it is unshelved successfully."
+        },
+        "stormGit.ai.claudeModel": {
+          "type": "string",
+          "default": "haiku",
+          "description": "Model passed to the Claude Code CLI when generating commit messages (for example haiku, sonnet, opus). Leave empty to use your Claude Code default."
+        }
+      }
+    },
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "stormGit",
+          "title": "Storm Git",
+          "icon": "media/icon.svg"
+        }
+      ],
+      "panel": [
+        {
+          "id": "stormGitLog",
+          "title": "Git",
+          "icon": "media/icon.svg"
+        }
+      ]
+    },
+    "views": {
+      "stormGit": [
+        {
+          "id": "stormGit.changes",
+          "name": "Commit"
+        },
+        {
+          "id": "stormGit.commitMessage",
+          "name": "Commit Message",
+          "type": "webview"
+        },
+        {
+          "id": "stormGit.branchesView",
+          "name": "Branches",
+          "type": "webview"
+        },
+        {
+          "id": "stormGit.shelf",
+          "name": "Shelf",
+          "visibility": "collapsed"
+        }
+      ],
+      "stormGitLog": [
+        {
+          "id": "stormGit.log",
+          "name": "Log",
+          "type": "webview"
+        }
+      ]
+    },
+    "viewsWelcome": [
+      {
+        "view": "stormGit.changes",
+        "contents": "No Git repository was found in this workspace.",
+        "when": "!stormGit.hasRepo"
+      },
+      {
+        "view": "stormGit.shelf",
+        "contents": "No shelved changes. Select files in the Commit view and choose 'Shelve Changes'.",
+        "when": "stormGit.hasRepo"
+      }
+    ],
+    "commands": [
+      {
+        "command": "stormGit.refresh",
+        "title": "Refresh",
+        "category": "Storm Git",
+        "icon": "$(refresh)"
+      },
+      {
+        "command": "stormGit.commit",
+        "title": "Commit",
+        "category": "Storm Git",
+        "icon": "$(check)"
+      },
+      {
+        "command": "stormGit.commitAndPush",
+        "title": "Commit and Push",
+        "category": "Storm Git"
+      },
+      {
+        "command": "stormGit.generateCommitMessage",
+        "title": "Generate Commit Message with AI",
+        "category": "Storm Git",
+        "icon": "$(sparkle)"
+      },
+      {
+        "command": "stormGit.newChangelist",
+        "title": "New Changelist...",
+        "category": "Storm Git",
+        "icon": "$(add)"
+      },
+      {
+        "command": "stormGit.setActiveChangelist",
+        "title": "Set Active Changelist",
+        "category": "Storm Git"
+      },
+      {
+        "command": "stormGit.renameChangelist",
+        "title": "Edit Changelist...",
+        "category": "Storm Git"
+      },
+      {
+        "command": "stormGit.deleteChangelist",
+        "title": "Delete Changelist",
+        "category": "Storm Git"
+      },
+      {
+        "command": "stormGit.moveToChangelist",
+        "title": "Move to Another Changelist...",
+        "category": "Storm Git"
+      },
+      {
+        "command": "stormGit.showDiff",
+        "title": "Show Diff",
+        "category": "Storm Git",
+        "icon": "$(diff)"
+      },
+      {
+        "command": "stormGit.openFile",
+        "title": "Jump to Source",
+        "category": "Storm Git",
+        "icon": "$(go-to-file)"
+      },
+      {
+        "command": "stormGit.rollback",
+        "title": "Rollback...",
+        "category": "Storm Git",
+        "icon": "$(discard)"
+      },
+      {
+        "command": "stormGit.addToVcs",
+        "title": "Add to VCS",
+        "category": "Storm Git",
+        "icon": "$(add)"
+      },
+      {
+        "command": "stormGit.ignore",
+        "title": "Add to .gitignore",
+        "category": "Storm Git"
+      },
+      {
+        "command": "stormGit.deleteUnversioned",
+        "title": "Delete",
+        "category": "Storm Git"
+      },
+      {
+        "command": "stormGit.shelve",
+        "title": "Shelve Changes...",
+        "category": "Storm Git",
+        "icon": "$(archive)"
+      },
+      {
+        "command": "stormGit.unshelve",
+        "title": "Unshelve",
+        "category": "Storm Git",
+        "icon": "$(debug-step-out)"
+      },
+      {
+        "command": "stormGit.showShelf",
+        "title": "Show Patch",
+        "category": "Storm Git",
+        "icon": "$(diff)"
+      },
+      {
+        "command": "stormGit.deleteShelf",
+        "title": "Delete Shelved Changes",
+        "category": "Storm Git",
+        "icon": "$(trash)"
+      },
+      {
+        "command": "stormGit.branches",
+        "title": "Branches...",
+        "category": "Storm Git",
+        "icon": "$(git-branch)"
+      },
+      {
+        "command": "stormGit.branchesQuickPick",
+        "title": "Branches (Quick Pick)...",
+        "category": "Storm Git",
+        "icon": "$(git-branch)"
+      },
+      {
+        "command": "stormGit.newBranch",
+        "title": "New Branch...",
+        "category": "Storm Git",
+        "icon": "$(add)"
+      },
+      {
+        "command": "stormGit.updateProject",
+        "title": "Update Project...",
+        "category": "Storm Git",
+        "icon": "$(arrow-down)"
+      },
+      {
+        "command": "stormGit.push",
+        "title": "Push...",
+        "category": "Storm Git",
+        "icon": "$(arrow-up)"
+      },
+      {
+        "command": "stormGit.fetch",
+        "title": "Fetch",
+        "category": "Storm Git",
+        "icon": "$(cloud-download)"
+      },
+      {
+        "command": "stormGit.showLog",
+        "title": "Show Git Log",
+        "category": "Storm Git",
+        "icon": "$(history)"
+      },
+      {
+        "command": "stormGit.showFileHistory",
+        "title": "Show History",
+        "category": "Storm Git",
+        "icon": "$(history)"
+      },
+      {
+        "command": "stormGit.annotate",
+        "title": "Annotate with Git Blame",
+        "category": "Storm Git"
+      },
+      {
+        "command": "stormGit.compareWithBranch",
+        "title": "Compare with Branch...",
+        "category": "Storm Git"
+      },
+      {
+        "command": "stormGit.compareWithRevision",
+        "title": "Compare with Revision...",
+        "category": "Storm Git"
+      },
+      {
+        "command": "stormGit.resolveConflicts",
+        "title": "Resolve Conflicts...",
+        "category": "Storm Git",
+        "icon": "$(git-merge)"
+      },
+      {
+        "command": "stormGit.stash",
+        "title": "Stash Changes...",
+        "category": "Storm Git"
+      },
+      {
+        "command": "stormGit.unstash",
+        "title": "Unstash Changes...",
+        "category": "Storm Git"
+      },
+      {
+        "command": "stormGit.vcsOperations",
+        "title": "VCS Operations Popup",
+        "category": "Storm Git"
+      },
+      {
+        "command": "stormGit.selectRepository",
+        "title": "Select Repository...",
+        "category": "Storm Git"
+      }
+    ],
+    "submenus": [
+      {
+        "id": "stormGit.fileMenu",
+        "label": "Git (Storm)"
+      }
+    ],
+    "menus": {
+      "view/title": [
+        {
+          "command": "stormGit.refresh",
+          "when": "view == stormGit.changes",
+          "group": "navigation@1"
+        },
+        {
+          "command": "stormGit.generateCommitMessage",
+          "when": "view == stormGit.changes",
+          "group": "navigation@1"
+        },
+        {
+          "command": "stormGit.rollback",
+          "when": "view == stormGit.changes",
+          "group": "navigation@2"
+        },
+        {
+          "command": "stormGit.newChangelist",
+          "when": "view == stormGit.changes",
+          "group": "navigation@3"
+        },
+        {
+          "command": "stormGit.shelve",
+          "when": "view == stormGit.changes",
+          "group": "navigation@4"
+        },
+        {
+          "command": "stormGit.updateProject",
+          "when": "view == stormGit.changes",
+          "group": "navigation@5"
+        },
+        {
+          "command": "stormGit.push",
+          "when": "view == stormGit.changes",
+          "group": "navigation@6"
+        },
+        {
+          "command": "stormGit.branches",
+          "when": "view == stormGit.changes",
+          "group": "navigation@7"
+        },
+        {
+          "command": "stormGit.showLog",
+          "when": "view == stormGit.changes",
+          "group": "navigation@8"
+        },
+        {
+          "command": "stormGit.fetch",
+          "when": "view == stormGit.changes",
+          "group": "1_more"
+        },
+        {
+          "command": "stormGit.stash",
+          "when": "view == stormGit.changes",
+          "group": "1_more"
+        },
+        {
+          "command": "stormGit.unstash",
+          "when": "view == stormGit.changes",
+          "group": "1_more"
+        },
+        {
+          "command": "stormGit.resolveConflicts",
+          "when": "view == stormGit.changes",
+          "group": "1_more"
+        },
+        {
+          "command": "stormGit.selectRepository",
+          "when": "view == stormGit.changes",
+          "group": "1_more"
+        }
+      ],
+      "view/item/context": [
+        {
+          "command": "stormGit.showDiff",
+          "when": "view == stormGit.changes && viewItem == change",
+          "group": "inline@1"
+        },
+        {
+          "command": "stormGit.rollback",
+          "when": "view == stormGit.changes && viewItem == change",
+          "group": "inline@2"
+        },
+        {
+          "command": "stormGit.addToVcs",
+          "when": "view == stormGit.changes && viewItem == unversioned",
+          "group": "inline@1"
+        },
+        {
+          "command": "stormGit.resolveConflicts",
+          "when": "view == stormGit.changes && viewItem =~ /^conflict/",
+          "group": "inline@1"
+        },
+        {
+          "command": "stormGit.showDiff",
+          "when": "view == stormGit.changes && viewItem == change",
+          "group": "1_diff@1"
+        },
+        {
+          "command": "stormGit.openFile",
+          "when": "view == stormGit.changes && viewItem =~ /^(change|unversioned|conflict)$/",
+          "group": "1_diff@2"
+        },
+        {
+          "command": "stormGit.rollback",
+          "when": "view == stormGit.changes && viewItem =~ /^(change|changelist|changelist-active)$/",
+          "group": "2_vcs@1"
+        },
+        {
+          "command": "stormGit.moveToChangelist",
+          "when": "view == stormGit.changes && viewItem == change",
+          "group": "2_vcs@2"
+        },
+        {
+          "command": "stormGit.shelve",
+          "when": "view == stormGit.changes && viewItem =~ /^(change|changelist|changelist-active)$/",
+          "group": "2_vcs@3"
+        },
+        {
+          "command": "stormGit.showFileHistory",
+          "when": "view == stormGit.changes && viewItem =~ /^(change|conflict)$/",
+          "group": "2_vcs@4"
+        },
+        {
+          "command": "stormGit.addToVcs",
+          "when": "view == stormGit.changes && viewItem == unversioned",
+          "group": "2_vcs@1"
+        },
+        {
+          "command": "stormGit.ignore",
+          "when": "view == stormGit.changes && viewItem == unversioned",
+          "group": "2_vcs@2"
+        },
+        {
+          "command": "stormGit.deleteUnversioned",
+          "when": "view == stormGit.changes && viewItem == unversioned",
+          "group": "2_vcs@3"
+        },
+        {
+          "command": "stormGit.resolveConflicts",
+          "when": "view == stormGit.changes && viewItem =~ /^conflict/",
+          "group": "2_vcs@1"
+        },
+        {
+          "command": "stormGit.setActiveChangelist",
+          "when": "view == stormGit.changes && viewItem == changelist",
+          "group": "3_list@1"
+        },
+        {
+          "command": "stormGit.renameChangelist",
+          "when": "view == stormGit.changes && viewItem =~ /^changelist/",
+          "group": "3_list@2"
+        },
+        {
+          "command": "stormGit.deleteChangelist",
+          "when": "view == stormGit.changes && viewItem == changelist",
+          "group": "3_list@3"
+        },
+        {
+          "command": "stormGit.newChangelist",
+          "when": "view == stormGit.changes && viewItem =~ /^changelist/",
+          "group": "3_list@4"
+        },
+        {
+          "command": "stormGit.unshelve",
+          "when": "view == stormGit.shelf && viewItem == shelf",
+          "group": "inline@1"
+        },
+        {
+          "command": "stormGit.unshelve",
+          "when": "view == stormGit.shelf && viewItem == shelf",
+          "group": "1@1"
+        },
+        {
+          "command": "stormGit.showShelf",
+          "when": "view == stormGit.shelf && viewItem == shelf",
+          "group": "1@2"
+        },
+        {
+          "command": "stormGit.deleteShelf",
+          "when": "view == stormGit.shelf && viewItem == shelf",
+          "group": "1@3"
+        }
+      ],
+      "editor/context": [
+        {
+          "submenu": "stormGit.fileMenu",
+          "when": "stormGit.hasRepo && resourceScheme == file",
+          "group": "9_stormgit"
+        }
+      ],
+      "explorer/context": [
+        {
+          "submenu": "stormGit.fileMenu",
+          "when": "stormGit.hasRepo",
+          "group": "9_stormgit"
+        }
+      ],
+      "editor/lineNumber/context": [
+        {
+          "command": "stormGit.annotate",
+          "when": "stormGit.hasRepo && resourceScheme == file"
+        }
+      ],
+      "stormGit.fileMenu": [
+        {
+          "command": "stormGit.annotate",
+          "group": "1@1"
+        },
+        {
+          "command": "stormGit.showFileHistory",
+          "group": "1@2"
+        },
+        {
+          "command": "stormGit.compareWithBranch",
+          "group": "2@1"
+        },
+        {
+          "command": "stormGit.compareWithRevision",
+          "group": "2@2"
+        },
+        {
+          "command": "stormGit.rollback",
+          "group": "3@1"
+        },
+        {
+          "command": "stormGit.addToVcs",
+          "group": "3@2"
+        },
+        {
+          "command": "stormGit.ignore",
+          "group": "3@3"
+        }
+      ],
+      "commandPalette": [
+        {
+          "command": "stormGit.setActiveChangelist",
+          "when": "false"
+        },
+        {
+          "command": "stormGit.renameChangelist",
+          "when": "false"
+        },
+        {
+          "command": "stormGit.deleteChangelist",
+          "when": "false"
+        },
+        {
+          "command": "stormGit.moveToChangelist",
+          "when": "false"
+        },
+        {
+          "command": "stormGit.showDiff",
+          "when": "false"
+        },
+        {
+          "command": "stormGit.openFile",
+          "when": "false"
+        },
+        {
+          "command": "stormGit.deleteUnversioned",
+          "when": "false"
+        },
+        {
+          "command": "stormGit.unshelve",
+          "when": "false"
+        },
+        {
+          "command": "stormGit.showShelf",
+          "when": "false"
+        },
+        {
+          "command": "stormGit.deleteShelf",
+          "when": "false"
+        }
+      ]
+    },
+    "keybindings": [
+      {
+        "command": "stormGit.vcsOperations",
+        "key": "alt+`",
+        "mac": "ctrl+v",
+        "when": "stormGit.hasRepo && !terminalFocus"
+      },
+      {
+        "command": "stormGit.commit",
+        "key": "ctrl+alt+k",
+        "mac": "cmd+alt+k",
+        "when": "stormGit.hasRepo"
+      },
+      {
+        "command": "stormGit.push",
+        "key": "ctrl+alt+shift+k",
+        "mac": "cmd+alt+shift+k",
+        "when": "stormGit.hasRepo"
+      },
+      {
+        "command": "stormGit.updateProject",
+        "key": "ctrl+alt+t",
+        "mac": "cmd+alt+t",
+        "when": "stormGit.hasRepo && !terminalFocus"
+      },
+      {
+        "command": "stormGit.annotate",
+        "key": "ctrl+alt+b",
+        "mac": "cmd+alt+b",
+        "when": "stormGit.hasRepo && editorTextFocus"
+      },
+      {
+        "command": "stormGit.newBranch",
+        "key": "ctrl+alt+n",
+        "mac": "cmd+alt+n",
+        "when": "stormGit.hasRepo && !terminalFocus"
+      }
+    ]
+  },
+  "icon": "media/icon.png",
+  "keywords": [
+    "git",
+    "phpstorm",
+    "jetbrains",
+    "intellij",
+    "changelist",
+    "shelf",
+    "git log",
+    "git graph",
+    "branches",
+    "blame"
+  ],
+  "galleryBanner": {
+    "color": "#2b1d4a",
+    "theme": "dark"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/olorunda/storm-git.git"
+  },
+  "homepage": "https://github.com/olorunda/storm-git#readme",
+  "bugs": {
+    "url": "https://github.com/olorunda/storm-git/issues"
+  }
+}

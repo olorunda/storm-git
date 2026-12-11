@@ -1,0 +1,9 @@
+node_modules
+out
+*.vsix
+
+# secrets - never commit or package
+vsx_token
+*token*
+.env
+.env.*

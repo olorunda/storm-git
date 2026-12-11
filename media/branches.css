@@ -1,0 +1,43 @@
+html, body { height: 100%; margin: 0; padding: 0; overflow: hidden; }
+body { font-family: var(--vscode-font-family); font-size: var(--vscode-font-size); color: var(--vscode-foreground); display: flex; flex-direction: column; user-select: none; }
+
+#search-row { display: flex; align-items: center; gap: 6px; padding: 6px 8px 6px 10px; border-bottom: 1px solid var(--vscode-panel-border, transparent); flex: none; }
+#search-row .codicon-search { opacity: .7; }
+#search { flex: 1; min-width: 0; background: transparent; border: none; outline: none; color: var(--vscode-input-foreground); font: inherit; padding: 3px 0; }
+#search::placeholder { color: var(--vscode-input-placeholderForeground); }
+button.icon { background: transparent; border: none; color: var(--vscode-foreground); cursor: pointer; padding: 2px 4px; border-radius: 4px; display: flex; }
+button.icon:hover { background: var(--vscode-toolbar-hoverBackground); }
+
+#list { flex: 1; overflow-y: auto; overflow-x: hidden; padding: 4px; outline: none; }
+.row { display: flex; align-items: center; gap: 6px; height: 24px; padding: 0 8px; border-radius: 4px; cursor: default; white-space: nowrap; }
+.row:hover { background: var(--vscode-list-hoverBackground); }
+.row.sel { background: var(--vscode-list-inactiveSelectionBackground); }
+#list:focus-within .row.sel, .row.menu-open { background: var(--vscode-list-activeSelectionBackground); color: var(--vscode-list-activeSelectionForeground); }
+.row .codicon { flex: none; font-size: 14px; }
+.row .label { overflow: hidden; text-overflow: ellipsis; flex: 0 1 auto; min-width: 0; }
+.row .spacer { flex: 1; min-width: 6px; }
+.row .shortcut, .row .upstream { opacity: .65; overflow: hidden; text-overflow: ellipsis; flex: 0 1 auto; min-width: 0; }
+.row .track { color: var(--vscode-textLink-foreground); font-size: .92em; flex: none; }
+.row .chev { opacity: .7; }
+.row.header .label { font-weight: 500; }
+.row .twisty { width: 14px; opacity: .8; }
+.sep { height: 1px; background: var(--vscode-menu-separatorBackground, var(--vscode-panel-border)); margin: 5px 6px; }
+
+/* branch icon: current = tag (yellow), favorite = star, otherwise branch; hovering the icon offers the star */
+.bicon.current { color: #e5c07b; }
+.bicon.fav { color: #e5c07b; }
+.bicon { cursor: pointer; }
+.row.branch:hover .bicon.plain::before { content: "\ea6a"; opacity: .8; } /* codicon star-empty */
+.row.branch .bicon.plain:hover::before { content: "\eb59"; opacity: 1; } /* star-full */
+
+.empty { padding: 16px; opacity: .7; text-align: center; }
+
+/* cascading menus */
+.menu { position: fixed; z-index: 20; min-width: 220px; max-width: calc(100vw - 8px); padding: 4px; border-radius: 6px;
+  background: var(--vscode-menu-background, var(--vscode-editorWidget-background)); color: var(--vscode-menu-foreground, var(--vscode-foreground));
+  border: 1px solid var(--vscode-menu-border, var(--vscode-widget-border, var(--vscode-panel-border)));
+  box-shadow: 0 4px 16px var(--vscode-widget-shadow, rgba(0,0,0,.35)); }
+.menu .mi { display: flex; align-items: center; gap: 12px; height: 26px; padding: 0 10px; border-radius: 4px; white-space: nowrap; cursor: default; }
+.menu .mi .ml { flex: 1; overflow: hidden; text-overflow: ellipsis; }
+.menu .mi.sel { background: var(--vscode-menu-selectionBackground, var(--vscode-list-activeSelectionBackground)); color: var(--vscode-menu-selectionForeground, var(--vscode-list-activeSelectionForeground)); }
+.menu .msep { height: 1px; margin: 4px 6px; background: var(--vscode-menu-separatorBackground, var(--vscode-panel-border)); }
