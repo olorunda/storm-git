@@ -3,7 +3,7 @@
   "displayName": "Storm Git",
   "description": "JetBrains/PhpStorm-style Git workflow for VS Code: changelists, commit panel, log graph, branches popup, shelf, annotate, push dialog and more.",
   "version": "0.2.0",
-  "publisher": "local",
+  "publisher": "olorunda",
   "license": "MIT",
   "engines": {
     "vscode": "^1.85.0"
