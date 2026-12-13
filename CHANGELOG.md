@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.1
+
+- Branch button in the editor title bar (top-right of the editor) that opens the Branches view
+
 ## 0.2.0
 
 - AI commit message generation with Antigravity (Gemini), Claude Code, Gemini CLI, Codex, opencode, Cursor Agent, and editor language models

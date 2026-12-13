@@ -2,7 +2,7 @@
   "name": "storm-git",
   "displayName": "Storm Git",
   "description": "JetBrains/PhpStorm-style Git workflow for VS Code: changelists, commit panel, log graph, branches popup, shelf, annotate, push dialog and more.",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "publisher": "olorunda",
   "license": "MIT",
   "engines": {
@@ -228,7 +228,7 @@
       },
       {
         "command": "stormGit.branches",
-        "title": "Branches...",
+        "title": "Git Branches",
         "category": "Storm Git",
         "icon": "$(git-branch)"
       },
@@ -597,6 +597,13 @@
         {
           "command": "stormGit.deleteShelf",
           "when": "false"
+        }
+      ],
+      "editor/title": [
+        {
+          "command": "stormGit.branches",
+          "when": "stormGit.hasRepo",
+          "group": "navigation@-100"
         }
       ]
     },
