@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.3.1
+
+- Fix: AI agents were sometimes not detected. Antigravity is now found from its manifest even before it has started, so it no longer depends on startup order. The agent list no longer gets lost when the commit message box reloads
+- Detection runs again when the commit message box is shown and after startup, and when language models change
+- CLI agents are also found through your login shell's PATH and in nvm, Volta, pnpm, asdf and mise folders. The Claude Code extension's bundled `claude` is used if the CLI isn't installed
+- A slow language-model provider can no longer stall detection
+
 ## 0.3.0
 
 - **History for Selection**: select lines, right-click → *Git History for Selection* or *Local History for Selection*. Lists only the versions that changed those lines, with a diff of the block for each. Git and Local tabs. Local history uses the editor's own saved snapshots

@@ -1,3 +1,4 @@
+import * as fs from 'fs';
 import * as path from 'path';
 import * as vscode from 'vscode';
 import { Agent, cleanMessage, detectAgents } from './ai';
@@ -26,12 +27,18 @@ export class CommitMessageView implements vscode.WebviewViewProvider {
   ) {
     model.onDidChange(() => this.postState());
     vscode.extensions.onDidChange(() => void this.refreshAgents());
+    (vscode as any).lm?.onDidChangeChatModels?.(() => void this.refreshAgents());
+    // Agent extensions keep starting up after this view loads: look again once things settle.
+    for (const ms of [5000, 20000]) setTimeout(() => void this.refreshAgents(), ms);
   }
 
   resolveWebviewView(view: vscode.WebviewView) {
     this.view = view;
     view.webview.options = { enableScripts: true, localResourceRoots: [vscode.Uri.joinPath(this.extensionUri, 'media')] };
     view.webview.html = this.html(view.webview);
+    view.onDidChangeVisibility(() => {
+      if (view.visible) void this.refreshAgents();
+    });
     view.webview.onDidReceiveMessage(async (msg) => {
       switch (msg.type) {
         case 'ready':
@@ -115,17 +122,39 @@ export class CommitMessageView implements vscode.WebviewViewProvider {
     }
   }
 
+  private detecting?: Promise<void>;
   async refreshAgents() {
-    this.agents = await detectAgents();
-    if (!this.view) return;
-    // Allow the webview to load each agent's icon from its own extension folder.
-    const roots = [vscode.Uri.joinPath(this.extensionUri, 'media'), ...this.agents.filter((a) => a.iconPath).map((a) => vscode.Uri.file(path.dirname(a.iconPath!)))];
-    this.view.webview.options = { enableScripts: true, localResourceRoots: roots };
-    this.post({ type: 'agents', ...this.agentPayload() });
+    // Coalesce overlapping requests (view ready, visibility, timers, extension changes).
+    this.detecting ??= (async () => {
+      try {
+        this.agents = await detectAgents();
+      } catch (e) {
+        console.error('[Storm Git] agent detection failed', e);
+      }
+      this.post({ type: 'agents', ...this.agentPayload() });
+    })().finally(() => (this.detecting = undefined));
+    return this.detecting;
+  }
+
+  /** Agent icons are embedded as data URIs, so the webview's resource roots never change (which would reload it). */
+  private iconCache = new Map<string, string | undefined>();
+  private iconData(file: string): string | undefined {
+    if (!this.iconCache.has(file)) {
+      let uri: string | undefined;
+      try {
+        const ext = path.extname(file).toLowerCase();
+        const mime = ext === '.svg' ? 'image/svg+xml' : ext === '.jpg' || ext === '.jpeg' ? 'image/jpeg' : 'image/png';
+        const buf = fs.readFileSync(file);
+        if (buf.length < 512 * 1024) uri = `data:${mime};base64,${buf.toString('base64')}`;
+      } catch {
+        /* fall back to the codicon */
+      }
+      this.iconCache.set(file, uri);
+    }
+    return this.iconCache.get(file);
   }
 
   private agentPayload() {
-    const webview = this.view!.webview;
     const selected = this.agents.find((a) => a.id === this.state.get(AGENT_KEY))?.id ?? this.agents[0]?.id;
     return {
       selected,
@@ -134,7 +163,7 @@ export class CommitMessageView implements vscode.WebviewViewProvider {
         name: a.name,
         detail: a.detail,
         codicon: a.codicon,
-        icon: a.iconPath ? webview.asWebviewUri(vscode.Uri.file(a.iconPath)).toString() : undefined,
+        icon: a.iconPath ? this.iconData(a.iconPath) : undefined,
       })),
     };
   }

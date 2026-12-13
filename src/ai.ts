@@ -91,18 +91,105 @@ function extensionIcon(match: (pkg: any) => boolean): string | undefined {
   return fs.existsSync(p) ? p : undefined;
 }
 
-const SEARCH_DIRS = ['/opt/homebrew/bin', '/usr/local/bin', path.join(os.homedir(), '.local/bin'), path.join(os.homedir(), '.npm-global/bin'), path.join(os.homedir(), '.bun/bin'), path.join(os.homedir(), '.claude/local')];
+const home = os.homedir();
+const SEARCH_DIRS = [
+  '/opt/homebrew/bin',
+  '/usr/local/bin',
+  path.join(home, '.local/bin'),
+  path.join(home, '.npm-global/bin'),
+  path.join(home, '.bun/bin'),
+  path.join(home, '.claude/local'),
+  path.join(home, '.opencode/bin'),
+  path.join(home, '.volta/bin'),
+  path.join(home, '.asdf/shims'),
+  path.join(home, '.local/share/mise/shims'),
+  path.join(home, 'Library/pnpm'),
+  path.join(home, '.local/share/pnpm'),
+  path.join(home, '.cargo/bin'),
+  ...nvmBinDirs(),
+];
 
-function findBinary(name: string): string | undefined {
-  const dirs = [...(process.env.PATH ?? '').split(path.delimiter), ...SEARCH_DIRS];
-  for (const d of dirs) {
-    if (!d) continue;
-    const p = path.join(d, name);
+function nvmBinDirs(): string[] {
+  const root = path.join(process.env.NVM_DIR || path.join(home, '.nvm'), 'versions', 'node');
+  try {
+    return fs
+      .readdirSync(root)
+      .sort((a, b) => b.localeCompare(a, undefined, { numeric: true }))
+      .map((v) => path.join(root, v, 'bin'));
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * Editors started from the Dock don't inherit the PATH set up in ~/.zshrc (nvm, pnpm, custom dirs),
+ * so ask the user's login shell once. Bounded by a timeout so a slow shell can't block detection.
+ */
+let shellPath: Promise<string[]> | undefined;
+function loginShellPath(): Promise<string[]> {
+  if (process.platform === 'win32') return Promise.resolve([]);
+  shellPath ??= new Promise((resolve) => {
+    const shell = process.env.SHELL || '/bin/zsh';
+    let out = '';
+    let done = false;
+    const finish = (dirs: string[]) => {
+      if (!done) {
+        done = true;
+        resolve(dirs);
+      }
+    };
     try {
-      fs.accessSync(p, fs.constants.X_OK);
-      return p;
+      const child = spawn(shell, ['-ilc', 'printf "__SG__%s__SG__" "$PATH"'], { stdio: ['ignore', 'pipe', 'ignore'] });
+      const timer = setTimeout(() => {
+        child.kill();
+        finish([]);
+      }, 4000);
+      child.stdout.on('data', (d: Buffer) => (out += d.toString()));
+      child.on('error', () => finish([]));
+      child.on('close', () => {
+        clearTimeout(timer);
+        const m = /__SG__(.*)__SG__/s.exec(out);
+        finish(m ? m[1].split(path.delimiter).filter(Boolean) : []);
+      });
     } catch {
-      /* keep looking */
+      finish([]);
+    }
+  });
+  return shellPath;
+}
+
+async function searchDirs(): Promise<string[]> {
+  return [...new Set([...(process.env.PATH ?? '').split(path.delimiter), ...SEARCH_DIRS, ...(await loginShellPath())].filter(Boolean))];
+}
+
+function findBinary(name: string, dirs: string[]): string | undefined {
+  const names = process.platform === 'win32' ? [`${name}.cmd`, `${name}.exe`, name] : [name];
+  for (const d of dirs) {
+    for (const n of names) {
+      const p = path.join(d, n);
+      try {
+        fs.accessSync(p, fs.constants.X_OK);
+        if (fs.statSync(p).isFile()) return p;
+      } catch {
+        /* keep looking */
+      }
+    }
+  }
+  return undefined;
+}
+
+/** Fallback when the CLI isn't on PATH: some agent extensions ship their own binary. */
+function bundledBinary(spec: CliSpec): string | undefined {
+  if (!spec.bundled) return undefined;
+  for (const ext of vscode.extensions.all) {
+    try {
+      if (!spec.icon(ext.packageJSON)) continue;
+    } catch {
+      continue;
+    }
+    for (const rel of spec.bundled) {
+      const p = path.join(ext.extensionPath, rel);
+      if (fs.existsSync(p)) return p;
     }
   }
   return undefined;
@@ -111,6 +198,7 @@ function findBinary(name: string): string | undefined {
 function runCli(bin: string, args: string[], stdin: string, cwd: string, token: vscode.CancellationToken): Promise<string> {
   return new Promise((resolve, reject) => {
     const env = { ...process.env, PATH: [...SEARCH_DIRS, process.env.PATH ?? ''].join(path.delimiter), NO_COLOR: '1' };
+    delete (env as NodeJS.ProcessEnv).CLAUDECODE; // let Claude Code run even when the editor was started from a Claude session
     const child = spawn(bin, args, { cwd, env });
     const out: Buffer[] = [];
     const err: Buffer[] = [];
@@ -178,6 +266,8 @@ interface CliSpec {
   name: string;
   codicon: string;
   icon: (p: any) => boolean;
+  /** Paths (relative to the matching extension) of a CLI the extension bundles. */
+  bundled?: string[];
   /** Build argv and stdin from the instruction and diff. */
   invoke: (instruction: string, diff: string) => { args: string[]; stdin: string };
 }
@@ -189,6 +279,7 @@ const CLI_AGENTS: CliSpec[] = [
     name: 'Claude Code',
     codicon: 'hubot',
     icon: (p) => p.publisher?.toLowerCase() === 'anthropic' && p.name === 'claude-code',
+    bundled: ['resources/native-binary/claude'],
     invoke: (instruction, diff) => {
       const model = vscode.workspace.getConfiguration('stormGit').get<string>('ai.claudeModel', 'haiku');
       return {
@@ -202,7 +293,7 @@ const CLI_AGENTS: CliSpec[] = [
     bin: 'gemini',
     name: 'Gemini CLI',
     codicon: 'sparkle',
-    icon: (p) => p.publisher === 'Google' && /gemini/i.test(p.name),
+    icon: (p) => p.publisher?.toLowerCase() === 'google' && /gemini/i.test(p.name),
     invoke: (instruction, diff) => ({ args: ['-p', instruction], stdin: diff }),
   },
   {
@@ -210,7 +301,8 @@ const CLI_AGENTS: CliSpec[] = [
     bin: 'codex',
     name: 'OpenAI Codex',
     codicon: 'hubot',
-    icon: (p) => p.publisher === 'openai',
+    icon: (p) => p.publisher?.toLowerCase() === 'openai',
+    bundled: ['bin/macos-aarch64/codex', 'bin/macos-x86_64/codex', 'bin/linux-x86_64/codex', 'bin/codex'],
     invoke: (instruction, diff) => ({ args: ['exec', '--skip-git-repo-check', '-'], stdin: `${instruction}\n\nDiff:\n${diff}` }),
   },
   {
@@ -275,14 +367,35 @@ async function languageModelAgents(): Promise<Agent[]> {
   }));
 }
 
+/** Antigravity's generator, found from its manifest so it is listed even before that extension has started. */
+function hasAntigravity(commands: string[]): boolean {
+  if (commands.includes('antigravity.generateCommitMessage')) return true;
+  return vscode.extensions.all.some((e) => {
+    const pj = e.packageJSON ?? {};
+    return (
+      (pj.contributes?.commands ?? []).some((c: any) => c?.command === 'antigravity.generateCommitMessage') ||
+      (pj.activationEvents ?? []).includes('onCommand:antigravity.generateCommitMessage')
+    );
+  });
+}
+
+function withTimeout<T>(p: PromiseLike<T>, ms: number, fallback: T): Promise<T> {
+  return Promise.race([Promise.resolve(p).catch(() => fallback), new Promise<T>((r) => setTimeout(() => r(fallback), ms))]);
+}
+
 export async function detectAgents(): Promise<Agent[]> {
   const agents: Agent[] = [];
-  const commands = await vscode.commands.getCommands(true);
-  if (commands.includes('antigravity.generateCommitMessage')) agents.push(antigravityAgent());
+  const [commands, dirs, models] = await Promise.all([
+    withTimeout(vscode.commands.getCommands(true), 3000, [] as string[]),
+    searchDirs(),
+    // A misbehaving language-model provider must not stall the whole list.
+    withTimeout(languageModelAgents(), 3000, [] as Agent[]),
+  ]);
+  if (hasAntigravity(commands)) agents.push(antigravityAgent());
   for (const spec of CLI_AGENTS) {
-    const bin = findBinary(spec.bin);
+    const bin = findBinary(spec.bin, dirs) ?? bundledBinary(spec);
     if (bin) agents.push(cliAgent(spec, bin));
   }
-  agents.push(...(await languageModelAgents()));
+  agents.push(...models);
   return agents;
 }
