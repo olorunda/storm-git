@@ -114,12 +114,25 @@
       (d.containedIn.length ? `<div class="section">In ${d.containedIn.length + d.moreBranches} branch(es)</div><div class="branches">${d.containedIn.map(esc).join(', ')}${d.moreBranches ? ` and ${d.moreBranches} more` : ''}</div>` : '');
   }
 
+  let fileClickTimer = 0;
+  detailsEl.addEventListener('dblclick', (e) => {
+    const li = /** @type {HTMLElement} */ (e.target).closest('li[data-f]');
+    if (!li || !currentDetails) return;
+    clearTimeout(fileClickTimer);
+    const f = currentDetails.files[Number(li.getAttribute('data-f'))];
+    vscode.postMessage({ type: 'openFileContent', hash: currentDetails.hash, path: f.path });
+  });
+
   detailsEl.addEventListener('click', (e) => {
     const t = /** @type {HTMLElement} */ (e.target);
     const li = t.closest('li[data-f]');
     if (li && currentDetails) {
+      // Single click shows the diff; wait briefly so a double-click can open the file content instead.
       const f = currentDetails.files[Number(li.getAttribute('data-f'))];
-      vscode.postMessage({ type: 'openFile', hash: currentDetails.hash, parent: currentDetails.parents[0] || '', file: f });
+      const d = currentDetails;
+      clearTimeout(fileClickTimer);
+      if (e.detail > 1) return;
+      fileClickTimer = setTimeout(() => vscode.postMessage({ type: 'openFile', hash: d.hash, parent: d.parents[0] || '', file: f }), 250);
       return;
     }
     const copy = t.getAttribute('data-copy');
@@ -134,6 +147,14 @@
   rowsEl.addEventListener('mousedown', (e) => {
     const tr = /** @type {HTMLElement} */ (e.target).closest('tr');
     if (tr) select(Number(tr.getAttribute('data-i')), false);
+  });
+
+  // Double-click a commit: open the file (the path filter's file, or the commit's changed file) as it was then.
+  rowsEl.addEventListener('dblclick', (e) => {
+    const tr = /** @type {HTMLElement} */ (e.target).closest('tr');
+    if (!tr) return;
+    const row = rows[Number(tr.getAttribute('data-i'))];
+    if (row) vscode.postMessage({ type: 'openFileContent', hash: row.hash, path: filter.path || undefined });
   });
 
   listEl.addEventListener('keydown', (e) => {

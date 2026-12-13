@@ -2,7 +2,7 @@
   "name": "storm-git",
   "displayName": "Storm Git",
   "description": "JetBrains/PhpStorm-style Git workflow for VS Code: changelists, commit panel, log graph, branches popup, shelf, annotate, push dialog and more.",
-  "version": "0.2.2",
+  "version": "0.3.0",
   "publisher": "olorunda",
   "license": "MIT",
   "engines": {
@@ -319,6 +319,18 @@
         "command": "stormGit.resetState",
         "title": "Reset to Defaults...",
         "category": "Storm Git"
+      },
+      {
+        "command": "stormGit.selectionHistory",
+        "title": "Git History for Selection",
+        "category": "Storm Git",
+        "icon": "$(git-commit)"
+      },
+      {
+        "command": "stormGit.localHistory",
+        "title": "Local History for Selection",
+        "category": "Storm Git",
+        "icon": "$(history)"
       }
     ],
     "submenus": [
@@ -514,6 +526,16 @@
       ],
       "editor/context": [
         {
+          "command": "stormGit.selectionHistory",
+          "when": "stormGit.hasRepo && resourceScheme == file && editorHasSelection",
+          "group": "9_stormgit@1"
+        },
+        {
+          "command": "stormGit.localHistory",
+          "when": "resourceScheme == file && editorHasSelection",
+          "group": "9_stormgit@2"
+        },
+        {
           "submenu": "stormGit.fileMenu",
           "when": "stormGit.hasRepo && resourceScheme == file",
           "group": "9_stormgit"
@@ -540,6 +562,14 @@
         {
           "command": "stormGit.showFileHistory",
           "group": "1@2"
+        },
+        {
+          "command": "stormGit.selectionHistory",
+          "group": "1@3"
+        },
+        {
+          "command": "stormGit.localHistory",
+          "group": "1@4"
         },
         {
           "command": "stormGit.compareWithBranch",

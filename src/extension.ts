@@ -6,6 +6,7 @@ import { branchesPopup, initFavorites, newBranch, pickRevision } from './branche
 import { ChangesNode, ChangesTreeProvider } from './changesView';
 import { CommitMessageView } from './commitView';
 import { Change } from './git';
+import { HistoryPanels, LOCAL_SCHEME, LocalSnapshotProvider } from './history';
 import { LogView } from './logView';
 import { Model } from './model';
 import * as ops from './operations';
@@ -33,6 +34,7 @@ export async function activate(context: vscode.ExtensionContext) {
     shelf,
     blame,
     vscode.workspace.registerTextDocumentContentProvider(CONTENT_SCHEME, new RevisionContentProvider(model)),
+    vscode.workspace.registerTextDocumentContentProvider(LOCAL_SCHEME, new LocalSnapshotProvider()),
     vscode.window.registerFileDecorationProvider(new StatusDecorationProvider()),
     vscode.window.registerWebviewViewProvider('stormGit.commitMessage', commitView, { webviewOptions: { retainContextWhenHidden: true } }),
     vscode.window.registerWebviewViewProvider('stormGit.log', logView, { webviewOptions: { retainContextWhenHidden: true } }),
@@ -264,6 +266,29 @@ export async function activate(context: vscode.ExtensionContext) {
     const rel = repo.rel(uri.fsPath);
     await vscode.commands.executeCommand('vscode.diff', revUri(repo, rel, ref), uri, `${path.basename(rel)} (${ref} ↔ Local)`);
   };
+  const history = new HistoryPanels(model, context);
+  // When a History panel has focus there is no active text editor: fall back to the last file editor used.
+  let lastFileEditor = vscode.window.activeTextEditor;
+  context.subscriptions.push(
+    vscode.window.onDidChangeActiveTextEditor((e) => {
+      if (e?.document.uri.scheme === 'file') lastFileEditor = e;
+    }),
+  );
+  const historyEditor = (arg?: vscode.Uri) => {
+    const active = vscode.window.activeTextEditor?.document.uri.scheme === 'file' ? vscode.window.activeTextEditor : lastFileEditor ?? vscode.window.activeTextEditor;
+    if (!(arg instanceof vscode.Uri) || active?.document.uri.toString() === arg.toString()) return active;
+    return vscode.window.visibleTextEditors.find((e) => e.document.uri.toString() === arg.toString());
+  };
+  reg('stormGit.selectionHistory', async (arg?: vscode.Uri) => {
+    const ed = historyEditor(arg);
+    if (!ed && arg instanceof vscode.Uri) await vscode.window.showTextDocument(arg);
+    return history.show('git', ed ?? vscode.window.activeTextEditor);
+  });
+  reg('stormGit.localHistory', async (arg?: vscode.Uri) => {
+    const ed = historyEditor(arg);
+    if (!ed && arg instanceof vscode.Uri) await vscode.window.showTextDocument(arg);
+    return history.show('local', ed ?? vscode.window.activeTextEditor);
+  });
   reg('stormGit.compareWithBranch', (arg?: vscode.Uri) => compareWith(arg, 'Compare with Branch'));
   reg('stormGit.compareWithRevision', (arg?: vscode.Uri) => compareWith(arg, 'Compare with Revision (branch, tag or hash)'));
 

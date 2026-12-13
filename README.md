@@ -22,6 +22,8 @@ A VS Code extension that recreates the PhpStorm / JetBrains Git workflow.
 | **Update Project** (merge or rebase, auto-stash) | `Storm Git: Update Project...` |
 | **Annotate** (blame gutter coloured by age; hover → show in log) | right-click the line numbers, or the editor's *Git (Storm)* menu |
 | Show History for a file, Compare with Branch/Revision | editor/explorer → *Git (Storm)* |
+| **Show History for Selection**: Git and Local history of only the selected lines, with a diff per version; double-click a version to open the file as it was then | select lines → right-click → *Git History for Selection* / *Local History for Selection* |
+| Double-click in the Git Log to open a file's content at that commit | Log → commit details file list, or a commit row |
 | **Resolve Conflicts**: Accept Yours/Theirs, Merge (VS Code 3-way merge editor), continue/abort rebase/merge | Merge Conflicts group, or the VCS popup |
 | Stash / Unstash (pop, apply, view, drop, branch) | `...` menu in the Commit view |
 | **VCS Operations popup** | `Ctrl+V` on macOS, `Alt+`` ` elsewhere |

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.0
+
+- **History for Selection**: select lines, right-click → *Git History for Selection* or *Local History for Selection*. Lists only the versions that changed those lines, with a diff of the block for each. Git and Local tabs. Local history uses the editor's own saved snapshots
+- Double-click a version to open the whole file as it was in that version. *Compare with Current* diffs the whole file
+- Git Log: double-click a changed file in the commit details, or a commit row, to open the file as it was in that commit. A single click still opens the diff
+
 ## 0.2.2
 
 - New command: Storm Git: Reset to Defaults... (clears changelists, favorites, AI agent choice, remembered repository and settings)

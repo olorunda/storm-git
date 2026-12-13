@@ -2,7 +2,7 @@ import * as vscode from 'vscode';
 import { parseNameStatus } from './git';
 import { Model } from './model';
 import { checkout, diffWithWorkingTree, LogOpener, newBranch } from './branches';
-import { showRevisionDiff } from './uris';
+import { revUri, showRevisionDiff } from './uris';
 import { nonce, showError } from './util';
 
 interface Filter {
@@ -158,6 +158,9 @@ export class LogView implements vscode.WebviewViewProvider, LogOpener {
           await showRevisionDiff(repo, msg.file, left, msg.hash);
         }
         return;
+      case 'openFileContent':
+        if (repo) await this.openFileContent(msg.hash, msg.path);
+        return;
       case 'action':
         if (repo) await this.runAction(msg.action, msg.hash, msg.subject);
         return;
@@ -219,14 +222,57 @@ export class LogView implements vscode.WebviewViewProvider, LogOpener {
     if (!append) this.pendingSelect = undefined;
   }
 
+  private async commitFiles(hash: string, parentList: string[]) {
+    const repo = this.model.repo!;
+    if (parentList.length > 1) return parseNameStatus(await repo.exec(['diff', '--name-status', '-z', '-M', parentList[0], hash]));
+    return parseNameStatus(await repo.exec(['diff-tree', '--no-commit-id', '-r', '-M', '-z', '--name-status', '--root', hash]));
+  }
+
+  /**
+   * Double-click: open the full file as it was at `hash` (read-only).
+   * With no path (a commit row and no path filter), it opens the commit's only changed file or asks which one.
+   */
+  private async openFileContent(hash: string, path?: string) {
+    const repo = this.model.repo!;
+    const parentList = (await repo.exec(['rev-list', '--parents', '-n', '1', hash])).trim().split(' ').slice(1);
+    const files = await this.commitFiles(hash, parentList);
+    let target = path ? files.find((f) => f.path === path || f.origPath === path) : undefined;
+    if (!target && path) {
+      // Path filter that this commit didn't touch directly (e.g. a folder filter): open it if it is a file at this revision.
+      const kind = (await repo.exec(['cat-file', '-t', `${hash}:${path}`]).catch(() => '')).trim();
+      if (kind === 'blob') return this.showAt(path, hash);
+      const inside = files.filter((f) => f.path.startsWith(path.replace(/\/?$/, '/')));
+      if (inside.length === 1) target = inside[0];
+      else if (inside.length) files.splice(0, files.length, ...inside);
+    }
+    if (!target) {
+      if (!files.length) return;
+      if (files.length === 1) target = files[0];
+      else {
+        const pick = await vscode.window.showQuickPick(
+          files.map((f) => ({ label: f.path.split('/').pop()!, description: f.path, f })),
+          { placeHolder: `Open which file as of ${hash.slice(0, 8)}?`, matchOnDescription: true },
+        );
+        if (!pick) return;
+        target = pick.f;
+      }
+    }
+    // A deleted file has no content at this commit: show it as it was just before.
+    if (target.status === 'D') return parentList[0] ? this.showAt(target.path, parentList[0]) : undefined;
+    return this.showAt(target.path, hash);
+  }
+
+  private async showAt(relPath: string, ref: string) {
+    const doc = await vscode.workspace.openTextDocument(revUri(this.model.repo!, relPath, ref));
+    await vscode.window.showTextDocument(doc, { preview: true, viewColumn: vscode.ViewColumn.Active });
+  }
+
   private async sendDetails(hash: string) {
     const repo = this.model.repo!;
     const raw = await repo.exec(['show', '-s', `--format=%H%x00%P%x00%an%x00%ae%x00%at%x00%cn%x00%ce%x00%ct%x00%D%x00%B`, hash]);
     const [h, parents, an, ae, at, cn, ce, ct, refs, body] = raw.split('\0');
     const parentList = parents ? parents.split(' ') : [];
-    let files;
-    if (parentList.length > 1) files = parseNameStatus(await repo.exec(['diff', '--name-status', '-z', '-M', parentList[0], h]));
-    else files = parseNameStatus(await repo.exec(['diff-tree', '--no-commit-id', '-r', '-M', '-z', '--name-status', '--root', h]));
+    const files = await this.commitFiles(h, parentList);
     let containedIn: string[] = [];
     try {
       containedIn = (await repo.exec(['branch', '-a', '--contains', h, '--format=%(refname:short)'])).split('\n').filter(Boolean);
