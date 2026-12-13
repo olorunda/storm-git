@@ -267,6 +267,30 @@ export async function activate(context: vscode.ExtensionContext) {
   reg('stormGit.compareWithBranch', (arg?: vscode.Uri) => compareWith(arg, 'Compare with Branch'));
   reg('stormGit.compareWithRevision', (arg?: vscode.Uri) => compareWith(arg, 'Compare with Revision (branch, tag or hash)'));
 
+  reg('stormGit.resetState', async () => {
+    const ok = await vscode.window.showWarningMessage(
+      'Reset Storm Git to its defaults?',
+      {
+        modal: true,
+        detail:
+          'This clears changelists, favorite branches, the chosen AI agent, the remembered repository and all Storm Git settings, then reloads the window. Your files, commits and branches are not touched.',
+      },
+      'Reset',
+    );
+    if (ok !== 'Reset') return;
+    for (const memento of [context.globalState, context.workspaceState]) {
+      for (const key of memento.keys()) await memento.update(key, undefined);
+    }
+    const props = Object.keys(context.extension.packageJSON.contributes?.configuration?.properties ?? {});
+    const config = vscode.workspace.getConfiguration();
+    for (const key of props) {
+      for (const target of [vscode.ConfigurationTarget.Global, vscode.ConfigurationTarget.Workspace]) {
+        await Promise.resolve(config.update(key, undefined, target)).catch(() => undefined);
+      }
+    }
+    await vscode.commands.executeCommand('workbench.action.reloadWindow');
+  });
+
   reg('stormGit.selectRepository', async () => {
     if (model.repos.length < 2) {
       vscode.window.showInformationMessage(model.repo ? `Only one repository: ${model.repo.root}` : 'No Git repositories found.');
@@ -321,6 +345,8 @@ export async function activate(context: vscode.ExtensionContext) {
   });
 
   await model.init();
+  // Exposed for diagnostics and tests.
+  return { model };
 }
 
 export function deactivate() {}

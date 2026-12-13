@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.2
+
+- New command: Storm Git: Reset to Defaults... (clears changelists, favorites, AI agent choice, remembered repository and settings)
+
 ## 0.2.1
 
 - Branch button in the editor title bar (top-right of the editor) that opens the Branches view

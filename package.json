@@ -2,7 +2,7 @@
   "name": "storm-git",
   "displayName": "Storm Git",
   "description": "JetBrains/PhpStorm-style Git workflow for VS Code: changelists, commit panel, log graph, branches popup, shelf, annotate, push dialog and more.",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "publisher": "olorunda",
   "license": "MIT",
   "engines": {
@@ -313,6 +313,11 @@
       {
         "command": "stormGit.selectRepository",
         "title": "Select Repository...",
+        "category": "Storm Git"
+      },
+      {
+        "command": "stormGit.resetState",
+        "title": "Reset to Defaults...",
         "category": "Storm Git"
       }
     ],
