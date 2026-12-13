@@ -47,15 +47,9 @@ PhpStorm's own shortcuts (`Cmd+K`, `Cmd+T`, `Cmd+Shift+K`) clash with core VS Co
 - `stormGit.ai.claudeModel`: model for the Claude Code CLI when generating messages (default `haiku`; empty = your Claude default)
 - `stormGit.removeShelfAfterUnshelve`: delete a shelf entry after it is unshelved successfully (default true)
 
-## Build and install
+## Install
 
-```bash
-npm install
-npm run compile          # or: npm run watch
-npm run package          # creates storm-git-0.1.0.vsix
-```
-
-To try it out, open this folder in VS Code and press **F5**. To install it, run **Extensions: Install from VSIX...** and pick the `.vsix` file.
+Search for **Storm Git** in the Extensions view, or install it from [Open VSX](https://open-vsx.org/extension/olorunda/storm-git).
 
 ## How it maps onto git
 
